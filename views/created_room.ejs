@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Soniq Space – <%= roomName %></title>
+
+  <style>
+    :root{ --blue:#264cff; --yellow:#ffe94a; --red:#ff4f5e; --neon:#d9ff3f; --ink:#111; }
+    *{ margin:0; padding:0; box-sizing:border-box; }
+    body{ height:100vh; overflow:hidden; background: var(--blue); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    #visualiser{ position:fixed; inset:0; cursor:pointer; }
+
+    #ui-layer{
+      position:fixed; inset:0; z-index:10;
+      display:flex; align-items:center; justify-content:center;
+      pointer-events:none;
+      transition: padding .3s ease;
+    }
+    .card{
+      pointer-events:auto;
+      background: var(--yellow);
+      border:6px solid #000;
+      border-radius:32px;
+      box-shadow: 16px 16px 0 #000;
+      padding: 26px 30px;
+      width: min(560px, 92vw);
+      color: var(--ink);
+      transition: transform .25s ease, box-shadow .25s ease;
+    }
+    .topRow{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .title{
+      font-weight:900; letter-spacing:.12em; color: var(--red);
+      font-size: 2.1rem; text-shadow: 0 4px 0 #000; line-height:1.05;
+    }
+    .sub{ margin-top:8px; font-weight:900; opacity:.9; }
+    .btnRow{ display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+    .btn{
+      border:4px solid #000; border-radius:16px; padding:12px 14px;
+      box-shadow:10px 10px 0 #000; font-weight:1000;
+      cursor:pointer; transition:.12s ease;
+      background:#fff; color:#000; text-decoration:none;
+      display:inline-flex; align-items:center; justify-content:center;
+      user-select:none; white-space:nowrap;
+    }
+    .btn:hover{ transform:translate(2px,2px); box-shadow:6px 6px 0 #000; }
+    .btnPrimary{ background: var(--red); color:#ffe9b0; }
+    input[type="file"]{ display:none; }
+    .hint{ margin-top:10px; font-weight:900; font-size:.85rem; opacity:.85; line-height:1.35; }
+
+    body.started #ui-layer{ align-items:flex-start; justify-content:flex-start; padding: 16px 0 0 16px; }
+    body.started .card{ transform-origin: top left; transform: scale(0.78); box-shadow: 12px 12px 0 #000; }
+  </style>
+</head>
+
+<body>
+  <div id="ui-layer">
+    <div class="card">
+      <div class="topRow">
+        <div>
+          <div class="title"><%= roomName %></div>
+          <div class="sub">Click the scene to play / pause.</div>
+        </div>
+        <a class="btn" href="/app">← Dashboard</a>
+      </div>
+
+      <div class="btnRow">
+        <label class="btn btnPrimary" for="audio">Choose MP3</label>
+        <a class="btn" href="/upload">Upload to Server</a>
+        <button id="safeToggle" class="btn" type="button">Safe Mode: ON</button>
+      </div>
+
+      <input type="file" id="audio" accept="audio/mpeg,.mp3" />
+      <div class="hint">Safe Mode reduces flashes and fast changes (recommended).</div>
+    </div>
+  </div>
+
+  <div id="visualiser"></div>
+
+  <script id="room-data" type="application/json">
+<%- JSON.stringify({
+  visuals: (typeof visuals !== "undefined" ? visuals : {}),
+  brandText: (typeof brandText !== "undefined" ? brandText : "WELCOME TO SONIQ SPACE")
+}).replace(/</g, "\\u003c") %>
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/js/loaders/FontLoader.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/js/geometries/TextGeometry.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+  <script>
+    const roomData = JSON.parse(document.getElementById("room-data").textContent);
+    const visuals  = roomData.visuals || {};
+    const initialBrandText = roomData.brandText || "WELCOME TO SONIQ SPACE";
+
+    const params = {
+      camRadius: Number(visuals.camRadius ?? 150),
+      camSpeed: Number(visuals.camSpeed ?? 0.55),
+      waveIntensity: Number(visuals.waveIntensity ?? 1.0),
+
+      roomColor: visuals.roomColor ?? "#1827b8",
+      textColor: visuals.textColor ?? "#d9ff3f",
+
+      floorBassColor: visuals.floorBassColor ?? "#264cff",
+      floorLowMidColor: visuals.floorLowMidColor ?? "#d9ff3f",
+      floorHighMidColor: visuals.floorHighMidColor ?? "#ffe94a",
+      floorTrebleColor: visuals.floorTrebleColor ?? "#ff4f6a",
+
+      ambient: Number(visuals.ambient ?? 0.35),
+      keyLight: Number(visuals.keyLight ?? 1.0),
+      rimLight: Number(visuals.rimLight ?? 1.5),
+
+      wallTextureImage: visuals.wallTextureImage ?? null,
+      floorBaseY: (typeof visuals.floorBaseY === "number" ? visuals.floorBaseY : -69.5)
+    };
+
+    const visualiserEl = document.getElementById("visualiser");
+    const audioInput = document.getElementById("audio");
+    const safeToggleBtn = document.getElementById("safeToggle");
+
+    let SAFE_MODE = true;
+    safeToggleBtn.addEventListener("click", () => {
+      SAFE_MODE = !SAFE_MODE;
+      safeToggleBtn.textContent = `Safe Mode: ${SAFE_MODE ? "ON" : "OFF"}`;
+    });
+
+    let audio = null, audioContext = null, analyser = null, dataArray = null;
+    let timeDomain = null;
+    let prevSpec = null;
+
+    let scene, camera, renderer, room, textMesh, textMatRef, floorMat = null;
+
+    function follower(prev, x, a, r){
+      return (x > prev) ? (prev + (x - prev) * a)
+                        : (prev + (x - prev) * r);
+    }
+    function rateLimit(prev, target, maxDeltaPerSec, dt){
+      const maxStep = maxDeltaPerSec * dt;
+      const d = target - prev;
+      if (d >  maxStep) return prev + maxStep;
+      if (d < -maxStep) return prev - maxStep;
+      return target;
+    }
+    function clamp01(x){ return Math.max(0, Math.min(1, x)); }
+
+    // envelopes (smooth but “on-time”)
+    const env = { bass:0, lowMid:0, highMid:0, treble:0, dyn:0, bright:0 };
+
+    // beat / onset state
+    let beatAge = 10;       // seconds since last beat
+    let beatPow = 0;        // ring strength
+    let onsetSm = 0;        // smoothed spectral flux
+    let fluxFloor = 0;      // adaptive baseline
+
+    // pulse + spring kick (bouncy)
+    let pulse = 0;
+    let kick = 0, kickVel = 0;
+
+    let lastFrame = performance.now();
+    let shaderTime = 0;
+    let hasStarted = false;
+
+    audioInput.addEventListener("change", () => {
+      const file = audioInput.files?.[0];
+      if (!file) return;
+
+      const isMP3 = file.type === "audio/mpeg" || file.name.toLowerCase().endsWith(".mp3");
+      if (!isMP3) { alert("Please select an MP3 file."); audioInput.value = ""; return; }
+
+      if (audio) audio.pause();
+      audio = new Audio(URL.createObjectURL(file));
+      audio.loop = true;
+
+      if (!renderer) startVisualiser();
+
+      audio.play().catch(()=>{});
+      if (audioContext && audioContext.state === "suspended") audioContext.resume().catch(()=>{});
+
+      if (!hasStarted) {
+        document.body.classList.add("started");
+        hasStarted = true;
+      }
+
+      if (window.gsap) gsap.to(params, { camRadius: params.camRadius * 0.96, duration: 1.0, ease: "power2.out" });
+    });
+
+    visualiserEl.addEventListener("click", () => {
+      if (!audio || !audioContext) return;
+      if (audioContext.state === "suspended") audioContext.resume().catch(()=>{});
+
+      if (audio.paused) {
+        audio.play().catch(()=>{});
+        if (!hasStarted) { document.body.classList.add("started"); hasStarted = true; }
+      } else {
+        audio.pause();
+      }
+    });
+
+    function startVisualiser() {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioContext.createMediaElementSource(audio);
+
+      analyser = audioContext.createAnalyser();
+      src.connect(analyser);
+      analyser.connect(audioContext.destination);
+
+      analyser.fftSize = 1024;                  // ✅ more detail for onset/centroid
+      analyser.smoothingTimeConstant = 0.12;     // ✅ fast reaction (we smooth ourselves)
+
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+      timeDomain = new Uint8Array(analyser.fftSize);
+      prevSpec = new Float32Array(analyser.frequencyBinCount);
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b0b0f);
+
+      camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 2000);
+      camera.position.set(0, 72, 170);
+
+      renderer = new THREE.WebGLRenderer({ antialias:true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.90;
+
+      visualiserEl.innerHTML = "";
+      visualiserEl.appendChild(renderer.domElement);
+
+      // room
+      const roomGeo = new THREE.BoxGeometry(260, 140, 260);
+      const roomMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(params.roomColor),
+        side: THREE.BackSide,
+        metalness: 0.15,
+        roughness: 0.90
+      });
+      room = new THREE.Mesh(roomGeo, roomMat);
+      scene.add(room);
+
+      if (params.wallTextureImage) {
+        const url = "/upload/" + encodeURIComponent(params.wallTextureImage);
+        new THREE.TextureLoader().load(url, (tex) => {
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(1, 1);
+          tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          room.material.map = tex;
+          room.material.needsUpdate = true;
+        });
+      }
+
+      // lights
+      scene.add(new THREE.AmbientLight(0xffffff, params.ambient));
+
+      const key = new THREE.DirectionalLight(0xffffff, params.keyLight);
+      key.position.set(60, 95, 60);
+      scene.add(key);
+
+      const rim = new THREE.PointLight(0xffffff, params.rimLight, 700);
+      rim.position.set(-60, 60, -60);
+      scene.add(rim);
+
+      // instanced floor
+      const floorSize = 260;
+      const separation = 2.8;
+      const gridX = Math.floor(floorSize / separation) + 1;
+      const gridZ = Math.floor(floorSize / separation) + 1;
+      const particleCount = gridX * gridZ;
+
+      const circleGeo = new THREE.CircleGeometry(1, 12);
+      const instGeo = new THREE.InstancedBufferGeometry();
+      instGeo.index = circleGeo.index;
+      instGeo.setAttribute("position", circleGeo.attributes.position);
+      instGeo.setAttribute("uv", circleGeo.attributes.uv);
+
+      const translateArray = new Float32Array(particleCount * 3);
+      let i3 = 0;
+      for (let x=0; x<gridX; x++){
+        for (let z=0; z<gridZ; z++){
+          const px = (x - (gridX - 1) / 2) * separation;
+          const pz = (z - (gridZ - 1) / 2) * separation;
+          translateArray[i3++] = px;
+          translateArray[i3++] = 0.0;
+          translateArray[i3++] = pz;
+        }
+      }
+      instGeo.setAttribute("translate", new THREE.InstancedBufferAttribute(translateArray, 3));
+
+      // ✅ NO glitter: smooth discs + shockwave ring
+      floorMat = new THREE.RawShaderMaterial({
+        uniforms: {
+          time: { value: 0.0 },
+          bass: { value: 0.0 },
+          lowMid: { value: 0.0 },
+          highMid: { value: 0.0 },
+          treble: { value: 0.0 },
+          dyn: { value: 0.0 },
+          bright: { value: 0.0 },
+
+          pulse: { value: 0.0 },
+          kick: { value: 0.0 },
+
+          beatAge: { value: 10.0 },
+          beatPow: { value: 0.0 },
+
+          safe: { value: 1.0 },
+
+          baseY: { value: params.floorBaseY },
+          intensity: { value: params.waveIntensity },
+          size: { value: 1.55 },
+
+          colBass: { value: new THREE.Color(params.floorBassColor) },
+          colLowMid: { value: new THREE.Color(params.floorLowMidColor) },
+          colHighMid: { value: new THREE.Color(params.floorHighMidColor) },
+          colTreble: { value: new THREE.Color(params.floorTrebleColor) },
+        },
+        vertexShader: `
+          precision highp float;
+          uniform mat4 modelViewMatrix;
+          uniform mat4 projectionMatrix;
+
+          uniform float time, bass, lowMid, highMid, treble, dyn, bright;
+          uniform float pulse, kick;
+          uniform float beatAge, beatPow;
+          uniform float safe;
+
+          uniform float baseY, intensity, size;
+
+          attribute vec3 position;
+          attribute vec2 uv;
+          attribute vec3 translate;
+
+          varying vec2 vUv;
+          varying float vF;
+          varying float vShock;
+
+          float field(vec2 p, float t){
+            float d = length(p);
+            float radial = sin(d * 0.060 - t * 1.35);
+            float travel = sin((p.x * 0.030 + p.y * 0.018) + t * 0.90);
+            return radial * 0.88 + travel * 0.28;
+          }
+
+          float shockRing(float d, float age, float pow){
+            float speed = 58.0;
+            float w = 11.5;
+            float center = age * speed;
+            float x = (d - center) / w;
+            return exp(-x*x) * pow;
+          }
+
+          void main(){
+            vUv = uv;
+            vec3 p = translate;
+
+            float d = length(p.xz);
+            float f = field(p.xz, time);
+            vF = f * 0.5 + 0.5;
+
+            float ring = shockRing(d, beatAge, beatPow);
+            vShock = ring;
+
+            float safeAmp = mix(1.0, 0.78, safe);
+
+            // coordinated amplitude: bass + dynamics drive height
+            float ampBase = (bass * 13.0 + lowMid * 6.4) * (0.92 + pulse * 0.65) * intensity * safeAmp;
+            ampBase *= (0.85 + dyn * 0.55);
+
+            float amp = ampBase * (1.0 + kick * 0.70);
+
+            // “explode”: ring adds extra height
+            float h = f * amp + ring * (12.0 * intensity) * safeAmp;
+
+            p.y = baseY + h;
+
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            float s = size + bass * 0.26 + pulse * 0.20 + ring * 0.12;
+            mv.xyz += position * s;
+
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+
+          uniform float bass, lowMid, highMid, treble, dyn, bright;
+          uniform float pulse, kick;
+          uniform float safe;
+
+          uniform vec3 colBass, colLowMid, colHighMid, colTreble;
+
+          varying vec2 vUv;
+          varying float vF;
+          varying float vShock;
+
+          vec3 gradient4(float t){
+            t = clamp(t, 0.0, 1.0);
+            float a = smoothstep(0.00, 0.33, t);
+            float b = smoothstep(0.33, 0.66, t);
+            float c = smoothstep(0.66, 1.00, t);
+            vec3 c01 = mix(colBass,   colLowMid,  a);
+            vec3 c12 = mix(colLowMid, colHighMid, b);
+            vec3 c23 = mix(colHighMid,colTreble,  c);
+            vec3 left  = mix(c01, c12, smoothstep(0.20, 0.55, t));
+            vec3 right = mix(c12, c23, smoothstep(0.45, 0.80, t));
+            return mix(left, right, smoothstep(0.35, 0.75, t));
+          }
+
+          void main(){
+            vec2 p = vUv * 2.0 - 1.0;
+            float r2 = dot(p,p);
+            if (r2 > 1.0) discard;
+
+            float disc = smoothstep(1.0, 0.0, r2);
+
+            // “melody-ish”: use brightness to bias gradient slightly (still smooth)
+            float t = fract(vF + bass * 0.05 + bright * 0.10);
+            vec3 base = gradient4(t);
+
+            float safeGlow = mix(1.0, 0.88, safe);
+
+            // clamped brightness: no flashes
+            float glow = 0.70 + bass * 0.26 + pulse * 0.16 + vShock * 0.22 + dyn * 0.12;
+            glow *= safeGlow;
+            glow = clamp(glow, 0.62, mix(1.10, 0.98, safe));
+
+            gl_FragColor = vec4(base * glow, disc);
+          }
+        `,
+        transparent: true,
+        depthWrite: false
+      });
+
+      const floor = new THREE.Mesh(instGeo, floorMat);
+      scene.add(floor);
+
+      // 3D text
+      const loader = new THREE.FontLoader();
+      loader.load("https://threejs.org/examples/fonts/helvetiker_regular.typeface.json", (font) => {
+        const textGeo = new THREE.TextGeometry(initialBrandText, {
+          font, size: 8, height: 2, curveSegments: 8,
+          bevelEnabled: true, bevelThickness: 0.6, bevelSize: 0.4, bevelSegments: 4
+        });
+        textGeo.computeBoundingBox();
+        const bbox = textGeo.boundingBox;
+        const w = bbox.max.x - bbox.min.x;
+        textGeo.translate(-w/2, 0, 0);
+
+        textMatRef = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(params.textColor),
+          emissive: new THREE.Color(params.textColor),
+          emissiveIntensity: 0.75,
+          metalness: 0.25,
+          roughness: 0.35
+        });
+
+        textMesh = new THREE.Mesh(textGeo, textMatRef);
+        textMesh.position.set(0, 28, 0);
+        textMesh.rotation.y = Math.PI;
+        scene.add(textMesh);
+      });
+
+      window.addEventListener("resize", onResize);
+      animate();
+    }
+
+    function onResize(){
+      if (!camera || !renderer) return;
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    }
+
+    function avgRange(arr, start, end){
+      let sum = 0;
+      const s = Math.floor(start), e = Math.floor(end);
+      const n = Math.max(1, e - s);
+      for (let i = s; i < e; i++) sum += arr[i];
+      return sum / n;
+    }
+
+    function computeRMS(td){
+      let sum = 0;
+      for (let i=0;i<td.length;i++){
+        const v = (td[i] - 128) / 128;
+        sum += v*v;
+      }
+      return Math.sqrt(sum / td.length);
+    }
+
+    function spectralFlux(curr){
+      // positive change only
+      let flux = 0;
+      for (let i=0;i<curr.length;i++){
+        const v = curr[i] / 255;
+        const d = v - prevSpec[i];
+        if (d > 0) flux += d;
+        prevSpec[i] = v;
+      }
+      // normalize a bit (depends on fftSize)
+      return flux / (curr.length * 0.35);
+    }
+
+    function spectralCentroid(curr, sampleRate){
+      // centroid in [0..1] approx (brightness / melody-ish)
+      let num = 0, den = 0;
+      const n = curr.length;
+      for (let i=0;i<n;i++){
+        const mag = curr[i] / 255;
+        const f = (i / n) * (sampleRate / 2);
+        num += f * mag;
+        den += mag;
+      }
+      if (den <= 1e-6) return 0;
+      const cHz = num / den;
+      return clamp01(cHz / (sampleRate / 2));
+    }
+
+    let camTheta = 0;
+    let camRadius = params.camRadius;
+    let camHeight = 68;
+
+    function triggerBeat(pow){
+      beatAge = 0;
+      beatPow = Math.max(beatPow, pow);
+    }
+
+    function animate(){
+      requestAnimationFrame(animate);
+      if (!analyser || !renderer) return;
+
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+
+      analyser.getByteFrequencyData(dataArray);
+      analyser.getByteTimeDomainData(timeDomain);
+
+      const len = dataArray.length;
+
+      // bands (tempo/bass/melody/dynamics)
+      const bassRaw    = avgRange(dataArray, 0, Math.floor(len*0.16)) / 255;
+      const lowMidRaw  = avgRange(dataArray, Math.floor(len*0.16), Math.floor(len*0.42)) / 255;
+      const highMidRaw = avgRange(dataArray, Math.floor(len*0.42), Math.floor(len*0.72)) / 255;
+      const trebleRaw  = avgRange(dataArray, Math.floor(len*0.72), len) / 255;
+
+      // dynamics (RMS)
+      const rms = computeRMS(timeDomain);            // ~0..1
+      const dynRaw = clamp01((rms - 0.02) * 2.2);    // lift a bit
+
+      // centroid (brightness / “melody-ish”)
+      const centroid = spectralCentroid(dataArray, audioContext.sampleRate);
+
+      // ✅ onset detection (spectral flux) => beat “explode”
+      const flux = spectralFlux(dataArray);
+      onsetSm = follower(onsetSm, flux, 0.55, 0.10);
+
+      // adaptive baseline to follow track loudness
+      fluxFloor = follower(fluxFloor, onsetSm, 0.02, 0.02);
+
+      const onset = clamp01((onsetSm - fluxFloor) * 2.8);
+
+      // Beat trigger: onset + bass gating (prevents random triggers)
+      const beatGate = (bassRaw > 0.12) ? 1.0 : 0.0;
+      const beatCandidate = onset * beatGate;
+
+      // threshold tuned for visibility
+      if (beatCandidate > (SAFE_MODE ? 0.22 : 0.18)) {
+        triggerBeat(SAFE_MODE ? 0.85 : 1.0);
+      }
+
+      // decay beat power & advance age
+      beatAge += dt;
+      beatPow *= Math.exp(-(SAFE_MODE ? 2.4 : 2.0) * dt);
+
+      // smooth envelopes (fast attack, slower release)
+      env.bass    = follower(env.bass,    bassRaw,    0.26, 0.10);
+      env.lowMid  = follower(env.lowMid,  lowMidRaw,  0.20, 0.10);
+      env.highMid = follower(env.highMid, highMidRaw, 0.20, 0.10);
+      env.treble  = follower(env.treble,  trebleRaw,  0.16, 0.12);
+      env.dyn     = follower(env.dyn,     dynRaw,     0.30, 0.10);
+      env.bright  = follower(env.bright,  centroid,   0.25, 0.10);
+
+      // coordinated pulse from bass (tempo feel)
+      const targetPulse = Math.min(0.78, env.bass * 1.05);
+      const maxPulseRate = SAFE_MODE ? 1.05 : 1.65;
+      pulse = rateLimit(pulse, targetPulse, maxPulseRate, dt);
+
+      // spring kick: driven by beatCandidate (so it bounces on hits)
+      const kickIn = Math.max(0, beatCandidate) * (SAFE_MODE ? 1.9 : 2.2);
+      const stiffness = SAFE_MODE ? 110.0 : 140.0;
+      const damping   = SAFE_MODE ? 7.0   : 8.5;
+
+      kickVel += (kickIn - kick) * stiffness * dt;
+      kickVel *= Math.exp(-damping * dt);
+      kick += kickVel * dt;
+      kick = Math.max(0.0, Math.min(kick, SAFE_MODE ? 0.95 : 1.15));
+
+      // advance shader time (slightly faster motion; still smooth)
+      shaderTime += dt * 1.08;
+
+      // push uniforms
+      if (floorMat){
+        floorMat.uniforms.time.value = shaderTime;
+
+        floorMat.uniforms.bass.value = env.bass;
+        floorMat.uniforms.lowMid.value = env.lowMid;
+        floorMat.uniforms.highMid.value = env.highMid;
+        floorMat.uniforms.treble.value = env.treble;
+
+        floorMat.uniforms.dyn.value = env.dyn;
+        floorMat.uniforms.bright.value = env.bright;
+
+        floorMat.uniforms.pulse.value = pulse;
+        floorMat.uniforms.kick.value  = kick;
+
+        floorMat.uniforms.beatAge.value = beatAge;
+        floorMat.uniforms.beatPow.value = beatPow;
+
+        floorMat.uniforms.safe.value = SAFE_MODE ? 1.0 : 0.0;
+        floorMat.uniforms.intensity.value = params.waveIntensity;
+      }
+
+      // camera: bouncy but controlled
+      camTheta += (0.00135 + params.camSpeed * 0.00110) * (0.75 + env.lowMid * 0.85);
+
+      const targetR = params.camRadius
+        - pulse * (SAFE_MODE ? 18 : 22)
+        - beatPow * (SAFE_MODE ? 12 : 16)
+        + env.lowMid * 9.0;
+
+      camRadius += (targetR - camRadius) * 0.08;
+
+      const targetY = 66 + env.bass * 6.5 + beatPow * 3.0 + kick * 1.8;
+      camHeight += (targetY - camHeight) * 0.08;
+
+      camera.position.x = Math.cos(camTheta) * camRadius;
+      camera.position.z = Math.sin(camTheta) * camRadius;
+      camera.position.y = camHeight;
+      camera.lookAt(0, 10, 0);
+
+      // text: reacts to dynamics + brightness (no flashing)
+      if (textMesh && textMatRef){
+        textMatRef.emissiveIntensity = 0.72
+          + pulse * (SAFE_MODE ? 0.28 : 0.40)
+          + env.bright * 0.22;
+
+        textMesh.position.y = 28 + env.bass * 2.2 + beatPow * 1.6 + kick * 0.6;
+        textMesh.rotation.y += 0.0018 + env.lowMid * 0.0036;
+      }
+
+      renderer.render(scene, camera);
+    }
+  </script>
+</body>
+</html>

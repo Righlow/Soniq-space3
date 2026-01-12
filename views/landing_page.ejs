@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soniq Space – Landing</title>
+
+  <style>
+    body { margin:0; overflow:hidden; background:#111; font-family:system-ui, sans-serif; }
+    #bg { position:fixed; inset:0; }
+    .hud {
+      position: fixed; top: 14px; left: 14px; z-index: 10;
+      color: rgba(255,255,255,0.9);
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 10px 12px; border-radius: 12px;
+      font-size: 0.85rem;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bg"></div>
+  <div class="hud">Drag to rotate • Scroll to zoom • Click the panel to start</div>
+
+  <script type="module">
+    import * as THREE from "https://esm.sh/three@0.128.0";
+    import { GLTFLoader } from "https://esm.sh/three@0.128.0/examples/jsm/loaders/GLTFLoader.js";
+    import { OrbitControls } from "https://esm.sh/three@0.128.0/examples/jsm/controls/OrbitControls.js";
+
+    // ✅ CHANGE THIS to your actual model file in /models
+    const MODEL_URL = "/models/music_room.glb";  // <- rename this
+
+    const bg = document.getElementById("bg");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0b0f);
+
+    const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(devicePixelRatio || 1);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    bg.appendChild(renderer.domElement);
+
+    // --- Controls (nice “room” feel) ---
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 1.2;
+    controls.maxDistance = 12;
+    controls.minPolarAngle = Math.PI * 0.20;
+    controls.maxPolarAngle = Math.PI * 0.58;
+
+    // --- Lights (studio-ish) ---
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+
+    const key = new THREE.DirectionalLight(0xffffff, 1.2);
+    key.position.set(6, 10, 7);
+    scene.add(key);
+
+    const fill = new THREE.PointLight(0xff4f5e, 1.2, 50);
+    fill.position.set(-4, 2, -2);
+    scene.add(fill);
+
+    const rim = new THREE.PointLight(0x6bd7ff, 0.9, 60);
+    rim.position.set(4, 3.5, -4);
+    scene.add(rim);
+
+    // --- Load model ---
+    let roomModel = null;
+
+    const loader = new GLTFLoader();
+    loader.load(
+      MODEL_URL,
+      (gltf) => {
+        roomModel = gltf.scene;
+        scene.add(roomModel);
+
+        // ✅ Make sure model materials look correct
+        roomModel.traverse((o) => {
+          if (o.isMesh && o.material) {
+            o.material.side = THREE.FrontSide;
+            o.material.needsUpdate = true;
+          }
+        });
+
+        // --- Auto-frame the model ---
+        const box = new THREE.Box3().setFromObject(roomModel);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+
+        // Move model so its center is near origin
+        roomModel.position.sub(center);
+
+        // Pick a “corner room” camera position
+        // (works well for studio scenes)
+        const biggest = Math.max(size.x, size.y, size.z);
+        const dist = biggest * 0.9;
+
+        camera.position.set(dist * 0.65, dist * 0.35, dist * 0.85);
+        controls.target.set(0, biggest * 0.08, 0);
+        controls.update();
+
+        // If the room is facing the wrong way, uncomment ONE of these:
+        // roomModel.rotation.y = Math.PI;          // flip 180
+        // roomModel.rotation.y = -Math.PI / 2;     // rotate 90
+        // roomModel.rotation.y = Math.PI / 2;      // rotate other 90
+
+        // --- Add embedded 3D UI panel INSIDE the room ---
+        addUIPanel(biggest);
+      },
+      undefined,
+      (err) => console.error("Model failed to load:", err)
+    );
+
+    // --- 3D UI Panel (CanvasTexture) ---
+    let uiPanelMesh = null;
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function addUIPanel(biggest) {
+      // Draw the card UI to a canvas
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+
+      // Card background
+      ctx.fillStyle = "#00000000";
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+
+      // big rounded card
+      drawRounded(ctx, 70, 60, 884, 392, 54, "#FFE94A", "#000000", 18);
+
+      // title
+      ctx.font = "900 96px system-ui";
+      ctx.fillStyle = "#FF4F5E";
+      ctx.textAlign = "center";
+      ctx.fillText("SONIQ SPACE", 512, 175);
+
+      // shadow-ish outline text effect (cheap)
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = "#000";
+      ctx.fillText("SONIQ SPACE", 518, 182);
+      ctx.globalAlpha = 1;
+
+      // subtitle
+      ctx.font = "800 34px system-ui";
+      ctx.fillStyle = "#111";
+      ctx.fillText("START NOW", 512, 245);
+
+      // button
+      drawRounded(ctx, 372, 285, 280, 88, 26, "#FF4F5E", "#000000", 12);
+      ctx.font = "900 34px system-ui";
+      ctx.fillStyle = "#FFE9B0";
+      ctx.fillText("ENTER", 512, 343);
+
+      // hint
+      ctx.font = "700 22px system-ui";
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillText("Click panel to continue • Drag / Zoom to explore", 512, 405);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.encoding = THREE.sRGBEncoding;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+      const mat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        toneMapped: false
+      });
+
+      // Panel size in 3D world
+      const panelW = biggest * 0.55;
+      const panelH = panelW * 0.5;
+
+      const geo = new THREE.PlaneGeometry(panelW, panelH);
+      uiPanelMesh = new THREE.Mesh(geo, mat);
+
+      // ✅ Position: “embedded” in the scene (not floating HTML)
+      // Put it in front, slightly above the floor
+      uiPanelMesh.position.set(0, biggest * 0.06, biggest * 0.38);
+
+      // ✅ Face camera / face into the room:
+      // If it appears backwards, flip this:
+      uiPanelMesh.rotation.y = Math.PI; // commonly needed for room scenes
+
+      scene.add(uiPanelMesh);
+    }
+
+    function drawRounded(ctx, x, y, w, h, r, fill, stroke, strokeW) {
+      ctx.beginPath();
+      ctx.moveTo(x+r, y);
+      ctx.arcTo(x+w, y, x+w, y+h, r);
+      ctx.arcTo(x+w, y+h, x, y+h, r);
+      ctx.arcTo(x, y+h, x, y, r);
+      ctx.arcTo(x, y, x+w, y, r);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    }
+
+    // ✅ Click the 3D panel to navigate (so the panel is "embedded" + interactive)
+    window.addEventListener("pointerdown", (e) => {
+      if (!uiPanelMesh) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObject(uiPanelMesh, true);
+
+      if (hits.length) {
+        // ✅ change this if you want /register or /app etc.
+        window.location.href = "/login";
+      }
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+
+      // keep the panel facing the camera slightly (subtle)
+      if (uiPanelMesh) {
+        // Only rotate around Y so it feels mounted
+        const look = new THREE.Vector3();
+        camera.getWorldPosition(look);
+        uiPanelMesh.lookAt(look.x, uiPanelMesh.position.y, look.z);
+        // If it flips wrong way, swap to:
+        // uiPanelMesh.lookAt(look.x, uiPanelMesh.position.y, look.z); uiPanelMesh.rotateY(Math.PI);
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

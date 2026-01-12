@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soniq Space – My Rooms</title>
+
+  <link rel="stylesheet" href="/bootstrap/css/bootstrap.min.css">
+</head>
+<body>
+  <%- include("partials/nav", { username }) %>
+
+  <div class="container py-4">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <h1 class="h3 m-0">My Rooms</h1>
+      <a class="btn btn-outline-dark" href="/create_room">Create Room</a>
+    </div>
+
+    <p class="text-muted mt-2">Click a room to open it, or export it as JSON.</p>
+
+    <% if (!rooms || rooms.length === 0) { %>
+      <div class="alert alert-warning">No rooms saved yet.</div>
+    <% } else { %>
+      <div class="row g-3">
+        <% rooms.forEach(r => { %>
+          <div class="col-12 col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100">
+              <div class="card-body">
+                <h5 class="card-title"><%= r.roomName || "Untitled Room" %></h5>
+                <p class="card-text small text-muted">ID: <%= r._id %></p>
+
+                <div class="d-flex gap-2">
+                  <a class="btn btn-primary" href="/created_room/<%= r._id %>">Open</a>
+                  <a class="btn btn-outline-secondary" href="/export_room/<%= r._id %>">Export JSON</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+
+  <script src="/bootstrap/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

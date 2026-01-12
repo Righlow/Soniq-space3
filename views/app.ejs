@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Soniq Space – Dashboard</title>
+
+<style>
+  :root{
+    --blue:#264cff;
+    --yellow:#ffe94a;
+    --red:#ff4f5e;
+    --neon:#d9ff3f;
+    --ink:#0b0b0f;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+
+  body{
+    height:100vh;
+    overflow:hidden;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:var(--ink);
+  }
+
+  .topNav{
+    position:fixed;
+    top:0; left:0; right:0;
+    z-index:10;
+  }
+
+  .safeTop{
+    height:88px;
+  }
+
+  #bg{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+  }
+
+  .vignette{
+    position:fixed;
+    inset:0;
+    z-index:2;
+    pointer-events:none;
+    background:
+      radial-gradient(70% 60% at 50% 40%, rgba(0,0,0,0), rgba(0,0,0,.35)),
+      linear-gradient(to top, rgba(0,0,0,.45), rgba(0,0,0,.05));
+  }
+
+  @media(max-width:760px){
+    .safeTop{ height:72px; }
+  }
+</style>
+</head>
+
+<body>
+
+<div class="topNav">
+  <%- include("partials/nav", { username }) %>
+</div>
+<div class="safeTop"></div>
+
+<div id="bg"></div>
+<div class="vignette"></div>
+
+<!-- Username for JS -->
+<script id="ss-user" type="application/json">
+  <%- JSON.stringify(username || "") %>
+</script>
+
+<!-- Three.js (NON-module) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+<script>
+const USERNAME = JSON.parse(
+  document.getElementById("ss-user").textContent || '""'
+);
+
+/* ================= SCENE ================= */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0b0f);
+
+const camera = new THREE.PerspectiveCamera(
+  55, window.innerWidth / window.innerHeight, 0.1, 5000
+);
+camera.position.set(0, 1.6, 7);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+
+document.getElementById("bg").appendChild(renderer.domElement);
+scene.add(camera);
+
+/* ================= LIGHTING ================= */
+scene.add(new THREE.HemisphereLight(0xffffff, 0x0b0b0f, 0.9));
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+
+const key = new THREE.DirectionalLight(0xffffff, 1.8);
+key.position.set(6,10,8);
+scene.add(key);
+
+const rim = new THREE.DirectionalLight(0xd9ff3f, 1);
+rim.position.set(0,5,-10);
+scene.add(rim);
+
+/* ================= FALLBACK ================= */
+const fallback = new THREE.Mesh(
+  new THREE.BoxGeometry(1.2,0.6,0.6),
+  new THREE.MeshStandardMaterial({
+    color:0xff4f5e,
+    roughness:0.4,
+    metalness:0.25
+  })
+);
+fallback.position.y = 1;
+scene.add(fallback);
+
+/* ================= MODEL ================= */
+const loader = new THREE.GLTFLoader();
+loader.load("/models/speaker.glb", gltf=>{
+  scene.remove(fallback);
+
+  const model = gltf.scene;
+  scene.add(model);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  model.position.sub(center);
+  model.scale.setScalar(6 / Math.max(size.x,size.y,size.z));
+  model.position.y -= 0.45;
+});
+
+/* ================= TITLE HUD ================= */
+const canvas = document.createElement("canvas");
+canvas.width = 1400;
+canvas.height = 360;
+const ctx = canvas.getContext("2d");
+
+const tex = new THREE.CanvasTexture(canvas);
+const mat = new THREE.MeshBasicMaterial({
+  map:tex,
+  transparent:true,
+  depthTest:false
+});
+
+const plane = new THREE.Mesh(
+  new THREE.PlaneGeometry(4.6,1.15),
+  mat
+);
+camera.add(plane);
+plane.position.set(0,2.05,-4.8);
+
+let prog = 0;
+function drawTitle(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  ctx.textAlign="center";
+  ctx.font="1000 132px system-ui";
+  ctx.fillStyle="#ff4f5e";
+  ctx.fillText("SONIQ SPACE", canvas.width/2,150);
+
+  const y = 250, w = 920, x = 240;
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle="#d9ff3f";
+  ctx.fillRect(x,y,w,12);
+
+  ctx.globalAlpha = 0.7;
+  const seg = Math.max(60,w*0.22);
+  ctx.fillRect(x+(w+seg)*prog-seg,y,seg,12);
+
+  prog += 0.008;
+  if(prog>1) prog=0;
+
+  tex.needsUpdate = true;
+}
+
+/* ================= ANIMATE ================= */
+function animate(){
+  requestAnimationFrame(animate);
+  drawTitle();
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+
+</body>
+</html>

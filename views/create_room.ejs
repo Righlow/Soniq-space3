@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soniq Space – Create Room</title>
+
+  <style>
+    :root{
+      --blue:#264cff;
+      --yellow:#ffe94a;
+      --red:#ff4f5e;
+      --neon:#d9ff3f;
+      --ink:#111;
+    }
+    *{ margin:0; padding:0; box-sizing:border-box; }
+    body{ height:100vh; overflow:hidden; background:var(--blue); font-family:system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .wrap{ display:flex; height:100vh; width:100vw; }
+
+    #preview{ flex: 1; position:relative; overflow:hidden; background:#0b0b0f; }
+    #previewCanvasHost{ position:absolute; inset:0; }
+    .hud{
+      position:absolute; top:14px; left:14px;
+      color:rgba(255,255,255,.92);
+      background:rgba(0,0,0,.35);
+      border:1px solid rgba(255,255,255,.15);
+      padding:10px 12px; border-radius:12px;
+      font-size:.85rem;
+      backdrop-filter: blur(8px);
+      pointer-events:none;
+      z-index:5;
+    }
+
+    .panel{
+      width: 480px;
+      max-width: 92vw;
+      background: var(--yellow);
+      border-left: 6px solid #000;
+      padding: 22px;
+      overflow:auto;
+    }
+
+    .card{
+      border:6px solid #000;
+      border-radius:28px;
+      box-shadow:16px 16px 0 #000;
+      padding:22px;
+      background: var(--yellow);
+      color: var(--ink);
+    }
+
+    .topRow{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+    .title{
+      font-weight:900;
+      letter-spacing:.12em;
+      color:var(--red);
+      font-size:2.1rem;
+      line-height:1;
+      text-shadow:0 4px 0 #000;
+    }
+    .sub{ margin-top:8px; font-weight:800; opacity:.9; }
+
+    .btnLink{
+      text-decoration:none;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding:10px 12px;
+      border:3px solid #000;
+      border-radius:14px;
+      box-shadow:6px 6px 0 #000;
+      background:#fff;
+      color:#000;
+      font-weight:1000;
+      white-space:nowrap;
+      transition:.12s ease;
+    }
+    .btnLink:hover{ transform:translate(2px,2px); box-shadow:3px 3px 0 #000; }
+
+    label{ display:block; margin-top:16px; font-weight:1000; }
+    input[type="text"]{
+      width:100%;
+      margin-top:8px;
+      padding:12px 12px;
+      border:3px solid #000;
+      border-radius:14px;
+      font-weight:800;
+      outline:none;
+      background:#fff;
+    }
+
+    .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+
+    .rangeRow{ margin-top:14px; }
+    .rangeTop{
+      display:flex; align-items:center; justify-content:space-between;
+      gap:10px; margin-bottom:8px;
+    }
+    .pill{
+      border:3px solid #000;
+      border-radius:999px;
+      padding:6px 10px;
+      background:#fff;
+      font-weight:1000;
+      min-width:64px;
+      text-align:center;
+      box-shadow:4px 4px 0 #000;
+    }
+    input[type="range"]{ width:100%; }
+
+    .colorBox{
+      width:100%;
+      margin-top:8px;
+      height:46px;
+      border:3px solid #000;
+      border-radius:14px;
+      background:#fff;
+      padding:6px;
+      display:flex; align-items:center; gap:10px;
+    }
+    input[type="color"]{
+      width:44px; height:32px;
+      border:2px solid #000;
+      border-radius:10px;
+      background:#fff;
+      padding:0;
+    }
+    .colorLabel{ font-weight:1000; }
+
+    input[type="file"]{ display:none; }
+    .fileRow{ display:flex; gap:12px; align-items:center; margin-top:10px; }
+    .fileBtn{
+      border:4px solid #000;
+      border-radius:16px;
+      padding:12px 14px;
+      box-shadow:10px 10px 0 #000;
+      font-weight:1000;
+      background:#fff;
+      cursor:pointer;
+      transition:.12s ease;
+      user-select:none;
+      white-space:nowrap;
+    }
+    .fileBtn:hover{ transform:translate(2px,2px); box-shadow:6px 6px 0 #000; }
+    .fileName{
+      flex:1;
+      border:3px dashed #000;
+      border-radius:16px;
+      padding:12px 14px;
+      font-weight:1000;
+      background:rgba(255,255,255,.6);
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+    }
+
+    .actions{ display:flex; gap:12px; margin-top:18px; }
+    .btn{
+      flex:1;
+      border:4px solid #000;
+      border-radius:16px;
+      padding:14px 12px;
+      box-shadow:10px 10px 0 #000;
+      font-weight:1000;
+      cursor:pointer;
+      transition:.12s ease;
+    }
+    .btn:hover{ transform:translate(2px,2px); box-shadow:6px 6px 0 #000; }
+    .btnPrimary{ background:var(--red); color:#ffe9b0; }
+    .btnGhost{ background:#fff; color:#000; }
+
+    .hint{ margin-top:10px; font-size:.85rem; font-weight:800; opacity:.85; line-height:1.35; }
+
+    @media (max-width: 980px){
+      .wrap{ flex-direction:column; }
+      .panel{ width:100vw; border-left:none; border-top:6px solid #000; }
+      #preview{ height:52vh; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <section id="preview">
+      <div class="hud">Drag to rotate • Scroll to zoom • Live preview (audio-less)</div>
+      <div id="previewCanvasHost"></div>
+    </section>
+
+    <aside class="panel">
+      <div class="card">
+        <div class="topRow">
+          <div>
+            <div class="title">CREATE<br/>ROOM</div>
+            <div class="sub">Build your scene. You can upload music later.</div>
+          </div>
+          <a class="btnLink" href="/app">← Dashboard</a>
+        </div>
+
+        <form action="/create_room" method="POST" enctype="multipart/form-data" id="roomForm">
+          <label>Room Name</label>
+          <input type="text" name="roomName" id="roomName" placeholder="e.g. rk booth" required />
+
+          <label>Brand Text (3D)</label>
+          <input type="text" name="brandText" id="brandText" placeholder="WELCOME TO SONIQ SPACE" />
+
+          <div class="grid2">
+            <div>
+              <label>Room Color</label>
+              <div class="colorBox">
+                <input type="color" id="roomColor" name="roomColor" value="#1827b8" />
+                <div class="colorLabel">Walls</div>
+              </div>
+            </div>
+            <div>
+              <label>Text Color</label>
+              <div class="colorBox">
+                <input type="color" id="textColor" name="textColor" value="#d9ff3f" />
+                <div class="colorLabel">Text</div>
+              </div>
+            </div>
+          </div>
+
+          <label style="margin-top:18px;">Audio Plane Colours</label>
+          <div class="grid2">
+            <div>
+              <label style="margin-top:10px;">Bass</label>
+              <div class="colorBox">
+                <input type="color" id="floorBassColor" name="floorBassColor" value="#264cff" />
+                <div class="colorLabel">Bass</div>
+              </div>
+            </div>
+            <div>
+              <label style="margin-top:10px;">Low-Mid</label>
+              <div class="colorBox">
+                <input type="color" id="floorLowMidColor" name="floorLowMidColor" value="#d9ff3f" />
+                <div class="colorLabel">Low</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div>
+              <label style="margin-top:10px;">High-Mid</label>
+              <div class="colorBox">
+                <input type="color" id="floorHighMidColor" name="floorHighMidColor" value="#ffe94a" />
+                <div class="colorLabel">High</div>
+              </div>
+            </div>
+            <div>
+              <label style="margin-top:10px;">Treble</label>
+              <div class="colorBox">
+                <input type="color" id="floorTrebleColor" name="floorTrebleColor" value="#ff4f6a" />
+                <div class="colorLabel">Treble</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rangeRow">
+            <div class="rangeTop">
+              <label style="margin:0;">Floor Plane Height</label>
+              <div class="pill" id="floorBaseYVal">-69.6</div>
+            </div>
+            <input type="range" name="floorBaseY" id="floorBaseY" min="-72" max="-64" step="0.1" value="-69.6" />
+          </div>
+
+          <div class="rangeRow">
+            <div class="rangeTop">
+              <label style="margin:0;">Camera Radius</label>
+              <div class="pill" id="camRadiusVal">150</div>
+            </div>
+            <input type="range" name="camRadius" id="camRadius" min="80" max="260" step="1" value="150" />
+          </div>
+
+          <div class="rangeRow">
+            <div class="rangeTop">
+              <label style="margin:0;">Camera Speed</label>
+              <div class="pill" id="camSpeedVal">0.40</div>
+            </div>
+            <input type="range" name="camSpeed" id="camSpeed" min="0.05" max="1.2" step="0.01" value="0.40" />
+          </div>
+
+          <div class="rangeRow">
+            <div class="rangeTop">
+              <label style="margin:0;">Wave Intensity</label>
+              <div class="pill" id="waveIntensityVal">1.00</div>
+            </div>
+            <input type="range" name="waveIntensity" id="waveIntensity" min="0.1" max="2.5" step="0.05" value="1.0" />
+          </div>
+
+          <div class="grid2">
+            <div class="rangeRow" style="margin-top:14px;">
+              <div class="rangeTop">
+                <label style="margin:0;">Ambient</label>
+                <div class="pill" id="ambientVal">0.35</div>
+              </div>
+              <input type="range" name="ambient" id="ambient" min="0" max="1.2" step="0.01" value="0.35" />
+            </div>
+            <div class="rangeRow" style="margin-top:14px;">
+              <div class="rangeTop">
+                <label style="margin:0;">Key Light</label>
+                <div class="pill" id="keyLightVal">1.00</div>
+              </div>
+              <input type="range" name="keyLight" id="keyLight" min="0" max="2.5" step="0.01" value="1.0" />
+            </div>
+          </div>
+
+          <div class="rangeRow">
+            <div class="rangeTop">
+              <label style="margin:0;">Rim Light</label>
+              <div class="pill" id="rimLightVal">1.50</div>
+            </div>
+            <input type="range" name="rimLight" id="rimLight" min="0" max="3.0" step="0.01" value="1.5" />
+          </div>
+
+          <label style="margin-top:18px;">Wall Texture (Image)</label>
+          <div class="fileRow">
+            <label class="fileBtn" for="wallImage">Choose Image</label>
+            <div class="fileName" id="wallFileName">No image selected</div>
+            <input type="file" id="wallImage" name="wallTextureImage" accept="image/*" />
+          </div>
+
+          <div class="actions">
+            <button type="reset" class="btn btnGhost" id="resetBtn">Reset</button>
+            <button type="submit" class="btn btnPrimary">Create Room</button>
+          </div>
+
+          <div class="hint">Tip: preview is audio-less. Your created room becomes audio-reactive after MP3 selection.</div>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://esm.sh/three@0.128.0";
+    import { OrbitControls } from "https://esm.sh/three@0.128.0/examples/jsm/controls/OrbitControls.js";
+
+    const host = document.getElementById("previewCanvasHost");
+    const $ = (id) => document.getElementById(id);
+
+    const dprCap = () => Math.min((window.devicePixelRatio || 1), 2.25);
+
+    const params = {
+      camRadius: 150,
+      camSpeed: 0.40,
+      waveIntensity: 1.0,
+      roomColor: "#1827b8",
+      textColor: "#d9ff3f",
+      floorBassColor: "#264cff",
+      floorLowMidColor: "#d9ff3f",
+      floorHighMidColor: "#ffe94a",
+      floorTrebleColor: "#ff4f6a",
+      floorBaseY: -69.6,
+      ambient: 0.35,
+      keyLight: 1.0,
+      rimLight: 1.5,
+      brandText: "WELCOME TO SONIQ SPACE",
+      wallTextureDataUrl: null
+    };
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0b0f);
+
+    const camera = new THREE.PerspectiveCamera(60, host.clientWidth/host.clientHeight, 0.1, 2000);
+    camera.position.set(0, 80, 180);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:"high-performance" });
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.setPixelRatio(dprCap());
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.physicallyCorrectLights = true;
+    host.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 90;
+    controls.maxDistance = 260;
+    controls.minPolarAngle = Math.PI * 0.18;
+    controls.maxPolarAngle = Math.PI * 0.70;
+    controls.target.set(0, 10, 0);
+
+    const amb = new THREE.AmbientLight(0xffffff, params.ambient);
+    scene.add(amb);
+
+    const key = new THREE.DirectionalLight(0xffffff, params.keyLight);
+    key.position.set(70, 95, 60);
+    scene.add(key);
+
+    const rim = new THREE.PointLight(0xffffff, params.rimLight, 700);
+    rim.position.set(-60, 55, -60);
+    scene.add(rim);
+
+    const roomGeo = new THREE.BoxGeometry(260, 140, 260);
+    const roomMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(params.roomColor),
+      side: THREE.BackSide,
+      metalness: 0.25,
+      roughness: 0.88
+    });
+    const room = new THREE.Mesh(roomGeo, roomMat);
+    scene.add(room);
+
+    const texLoader = new THREE.TextureLoader();
+    function applyWallTexture(dataUrl){
+      if (!dataUrl){
+        room.material.map = null;
+        room.material.needsUpdate = true;
+        return;
+      }
+      texLoader.load(dataUrl, (tex) => {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1,1);
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        room.material.map = tex;
+        room.material.needsUpdate = true;
+      });
+    }
+
+    // text sprite (preview)
+    const textCanvas = document.createElement("canvas");
+    textCanvas.width = 1024;
+    textCanvas.height = 256;
+    const tctx = textCanvas.getContext("2d");
+    const textTex = new THREE.CanvasTexture(textCanvas);
+    const textMat = new THREE.SpriteMaterial({ map:textTex, transparent:true });
+    const textSprite = new THREE.Sprite(textMat);
+    textSprite.position.set(0, 28, 0);
+    textSprite.scale.set(150, 38, 1);
+    scene.add(textSprite);
+
+    function drawTextSprite(){
+      tctx.clearRect(0,0,textCanvas.width,textCanvas.height);
+      const txt = (params.brandText || "WELCOME TO SONIQ SPACE").toUpperCase();
+      tctx.font = "900 72px system-ui";
+      tctx.textAlign = "center";
+      tctx.fillStyle = params.textColor;
+      tctx.fillText(txt, 512, 150);
+      tctx.globalAlpha = 0.18;
+      tctx.fillStyle = "#000";
+      tctx.fillText(txt, 520, 158);
+      tctx.globalAlpha = 1;
+      textTex.needsUpdate = true;
+    }
+    drawTextSprite();
+
+    // instanced floor
+    const floorSize = 260;
+    const separation = 2.8;
+    const gridX = Math.floor(floorSize / separation) + 1;
+    const gridZ = Math.floor(floorSize / separation) + 1;
+    const particleCount = gridX * gridZ;
+
+    const circleGeo = new THREE.CircleGeometry(1, 12);
+    const instGeo = new THREE.InstancedBufferGeometry();
+    instGeo.index = circleGeo.index;
+    instGeo.setAttribute("position", circleGeo.attributes.position);
+    instGeo.setAttribute("uv", circleGeo.attributes.uv);
+
+    const translateArray = new Float32Array(particleCount * 3);
+    let i3 = 0;
+    for (let x=0; x<gridX; x++){
+      for (let z=0; z<gridZ; z++){
+        const px = (x - (gridX - 1) / 2) * separation;
+        const pz = (z - (gridZ - 1) / 2) * separation;
+        translateArray[i3++] = px;
+        translateArray[i3++] = 0.0;
+        translateArray[i3++] = pz;
+      }
+    }
+    instGeo.setAttribute("translate", new THREE.InstancedBufferAttribute(translateArray, 3));
+
+    // ✅ NO GLITTER: solid discs, smooth shading, visible shockwave ring
+    const waveMat = new THREE.RawShaderMaterial({
+      uniforms: {
+        time: { value: 0.0 },
+        bass: { value: 0.0 },
+        lowMid:{ value: 0.0 },
+        highMid:{ value: 0.0 },
+        treble:{ value: 0.0 },
+        pulse:{ value: 0.0 },
+        kick:{ value: 0.0 },
+
+        beatAge:{ value: 10.0 },
+        beatPow:{ value: 0.0 },
+
+        baseY: { value: params.floorBaseY },
+        intensity: { value: params.waveIntensity },
+        size: { value: 1.55 },
+
+        colBass: { value: new THREE.Color(params.floorBassColor) },
+        colLowMid: { value: new THREE.Color(params.floorLowMidColor) },
+        colHighMid: { value: new THREE.Color(params.floorHighMidColor) },
+        colTreble: { value: new THREE.Color(params.floorTrebleColor) },
+      },
+      vertexShader: `
+        precision highp float;
+        uniform mat4 modelViewMatrix;
+        uniform mat4 projectionMatrix;
+
+        uniform float time, bass, lowMid, highMid, treble, pulse, kick;
+        uniform float beatAge, beatPow;
+        uniform float baseY, intensity, size;
+
+        attribute vec3 position;
+        attribute vec2 uv;
+        attribute vec3 translate;
+
+        varying vec2 vUv;
+        varying float vF;
+        varying float vShock;
+
+        float field(vec2 p, float t){
+          float d = length(p);
+          float radial = sin(d * 0.060 - t * 1.35);
+          float travel = sin((p.x * 0.030 + p.y * 0.018) + t * 0.90);
+          return radial * 0.88 + travel * 0.28;
+        }
+
+        float shockRing(float d, float age, float pow){
+          // expanding ring from center: very visible “explode”
+          float speed = 55.0;      // units/sec
+          float w = 10.5;          // ring width
+          float center = age * speed;
+          float x = (d - center) / w;
+          float ring = exp(-x*x) * pow;
+          return ring;
+        }
+
+        void main(){
+          vUv = uv;
+          vec3 p = translate;
+          float d = length(p.xz);
+
+          float f = field(p.xz, time);
+          vF = f * 0.5 + 0.5;
+
+          float ampBase = (bass * 12.0 + lowMid * 6.0) * (0.92 + pulse * 0.65) * intensity;
+          float amp = ampBase * (1.0 + kick * 0.55);
+
+          float ring = shockRing(d, beatAge, beatPow);
+          vShock = ring;
+
+          // ring adds extra height without flicker
+          float h = f * amp + ring * (10.0 * intensity);
+          p.y = baseY + h;
+
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          float s = size + bass * 0.26 + pulse * 0.20 + ring * 0.12;
+          mv.xyz += position * s;
+
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+
+        uniform float bass, lowMid, highMid, treble, pulse, kick;
+        uniform vec3 colBass, colLowMid, colHighMid, colTreble;
+
+        varying vec2 vUv;
+        varying float vF;
+        varying float vShock;
+
+        vec3 gradient4(float t){
+          t = clamp(t, 0.0, 1.0);
+          float a = smoothstep(0.00, 0.33, t);
+          float b = smoothstep(0.33, 0.66, t);
+          float c = smoothstep(0.66, 1.00, t);
+          vec3 c01 = mix(colBass,   colLowMid,  a);
+          vec3 c12 = mix(colLowMid, colHighMid, b);
+          vec3 c23 = mix(colHighMid,colTreble,  c);
+          vec3 left  = mix(c01, c12, smoothstep(0.20, 0.55, t));
+          vec3 right = mix(c12, c23, smoothstep(0.45, 0.80, t));
+          return mix(left, right, smoothstep(0.35, 0.75, t));
+        }
+
+        void main(){
+          // smooth disc mask (no bead glitter)
+          vec2 p = vUv * 2.0 - 1.0;
+          float r2 = dot(p,p);
+          if (r2 > 1.0) discard;
+          float disc = smoothstep(1.0, 0.0, r2);
+
+          float t = fract(vF + bass * 0.05 + highMid * 0.04);
+          vec3 base = gradient4(t);
+
+          // gentle brightness: ring “explosion” is visible but not a flash
+          float glow = 0.70 + bass * 0.28 + pulse * 0.18 + vShock * 0.22;
+          glow = clamp(glow, 0.62, 1.10);
+
+          gl_FragColor = vec4(base * glow, disc);
+        }
+      `,
+      transparent: true,
+      depthWrite: false
+    });
+
+    const waveMesh = new THREE.Mesh(instGeo, waveMat);
+    scene.add(waveMesh);
+
+    // -------- UI wiring
+    const pills = {
+      camRadius: $("camRadiusVal"),
+      camSpeed: $("camSpeedVal"),
+      waveIntensity: $("waveIntensityVal"),
+      ambient: $("ambientVal"),
+      keyLight: $("keyLightVal"),
+      rimLight: $("rimLightVal"),
+      floorBaseY: $("floorBaseYVal")
+    };
+
+    function bindRange(id, keyName, decimals){
+      $(id).addEventListener("input", (e) => {
+        params[keyName] = parseFloat(e.target.value);
+        pills[keyName].textContent = params[keyName].toFixed(decimals);
+
+        if (keyName === "ambient") amb.intensity = params.ambient;
+        if (keyName === "keyLight") key.intensity = params.keyLight;
+        if (keyName === "rimLight") rim.intensity = params.rimLight;
+        if (keyName === "waveIntensity") waveMat.uniforms.intensity.value = params.waveIntensity;
+        if (keyName === "floorBaseY") waveMat.uniforms.baseY.value = params.floorBaseY;
+      });
+    }
+
+    bindRange("camRadius","camRadius",0);
+    bindRange("camSpeed","camSpeed",2);
+    bindRange("waveIntensity","waveIntensity",2);
+    bindRange("ambient","ambient",2);
+    bindRange("keyLight","keyLight",2);
+    bindRange("rimLight","rimLight",2);
+    bindRange("floorBaseY","floorBaseY",1);
+
+    $("roomColor").addEventListener("input", e => {
+      params.roomColor = e.target.value;
+      room.material.color.set(params.roomColor);
+    });
+
+    $("textColor").addEventListener("input", e => {
+      params.textColor = e.target.value;
+      drawTextSprite();
+    });
+
+    $("brandText").addEventListener("input", e => {
+      params.brandText = e.target.value || "WELCOME TO SONIQ SPACE";
+      drawTextSprite();
+    });
+
+    const colorBind = (id, uniform) => {
+      $(id).addEventListener("input", e => waveMat.uniforms[uniform].value.set(e.target.value));
+    };
+    colorBind("floorBassColor", "colBass");
+    colorBind("floorLowMidColor", "colLowMid");
+    colorBind("floorHighMidColor", "colHighMid");
+    colorBind("floorTrebleColor", "colTreble");
+
+    const wallFileName = $("wallFileName");
+    $("wallImage").addEventListener("change", () => {
+      const f = $("wallImage").files?.[0];
+      if(!f){ wallFileName.textContent="No image selected"; applyWallTexture(null); return; }
+      wallFileName.textContent = f.name;
+      const r = new FileReader();
+      r.onload = () => applyWallTexture(r.result);
+      r.readAsDataURL(f);
+    });
+
+    $("resetBtn").addEventListener("click", () => {
+      setTimeout(() => {
+        pills.camRadius.textContent = $("camRadius").value;
+        pills.camSpeed.textContent = parseFloat($("camSpeed").value).toFixed(2);
+        pills.waveIntensity.textContent = parseFloat($("waveIntensity").value).toFixed(2);
+        pills.ambient.textContent = parseFloat($("ambient").value).toFixed(2);
+        pills.keyLight.textContent = parseFloat($("keyLight").value).toFixed(2);
+        pills.rimLight.textContent = parseFloat($("rimLight").value).toFixed(2);
+        pills.floorBaseY.textContent = parseFloat($("floorBaseY").value).toFixed(1);
+
+        room.material.color.set($("roomColor").value);
+
+        waveMat.uniforms.colBass.value.set($("floorBassColor").value);
+        waveMat.uniforms.colLowMid.value.set($("floorLowMidColor").value);
+        waveMat.uniforms.colHighMid.value.set($("floorHighMidColor").value);
+        waveMat.uniforms.colTreble.value.set($("floorTrebleColor").value);
+
+        waveMat.uniforms.intensity.value = parseFloat($("waveIntensity").value);
+        waveMat.uniforms.baseY.value = parseFloat($("floorBaseY").value);
+
+        params.brandText = $("brandText").value || "WELCOME TO SONIQ SPACE";
+        params.textColor = $("textColor").value;
+        drawTextSprite();
+
+        wallFileName.textContent = "No image selected";
+        applyWallTexture(null);
+      }, 0);
+    });
+
+    // fake preview “beat”
+    let beatAge = 10, beatPow = 0;
+    function triggerBeat(pow){
+      beatAge = 0;
+      beatPow = Math.min(1.0, Math.max(0.0, pow));
+    }
+
+    // smooth preview bands
+    const sm = { bass:0, lowMid:0, highMid:0, treble:0, pulse:0, kick:0, kickV:0 };
+    const follow = (k, t, down, up) => {
+      const p = sm[k];
+      sm[k] = (t > p) ? (p + (t - p) * up) : (p + (t - p) * down);
+      return sm[k];
+    };
+
+    function animate(){
+      requestAnimationFrame(animate);
+      controls.update();
+
+      const time = performance.now() * 0.00052;
+
+      const rawBass   = (Math.sin(time * 2.0) * 0.5 + 0.5);
+      const rawLowMid = (Math.sin(time * 2.6 + 0.8) * 0.5 + 0.5);
+      const rawHigh   = (Math.sin(time * 3.2 + 2.0) * 0.5 + 0.5);
+      const rawTreb   = (Math.sin(time * 3.8 + 1.7) * 0.5 + 0.5);
+
+      const bass   = follow("bass", rawBass,   0.06, 0.16);
+      const lowMid = follow("lowMid", rawLowMid,0.07, 0.15);
+      const highMid= follow("highMid", rawHigh, 0.08, 0.16);
+      const treble = follow("treble", rawTreb,  0.08, 0.18);
+
+      const pulseTarget = Math.min(0.72, bass * 0.95);
+      sm.pulse = follow("pulse", pulseTarget, 0.10, 0.22);
+
+      // periodic beat trigger
+      if ((Math.sin(time * 1.25) > 0.995)) triggerBeat(0.9);
+
+      // bouncy kick
+      const dt = 1/60;
+      beatAge += dt;
+      beatPow *= Math.exp(-2.0 * dt);
+
+      const kickIn = Math.max(0, (pulseTarget - sm.pulse)) * 2.4;
+      sm.kickV += (kickIn - sm.kick) * 85.0 * dt;
+      sm.kickV *= Math.exp(-7.2 * dt);
+      sm.kick += sm.kickV * dt;
+      sm.kick = Math.max(0, Math.min(sm.kick, 0.9));
+
+      waveMat.uniforms.time.value = time;
+      waveMat.uniforms.bass.value = bass;
+      waveMat.uniforms.lowMid.value = lowMid;
+      waveMat.uniforms.highMid.value = highMid;
+      waveMat.uniforms.treble.value = treble;
+      waveMat.uniforms.pulse.value = sm.pulse;
+      waveMat.uniforms.kick.value = sm.kick;
+      waveMat.uniforms.beatAge.value = beatAge;
+      waveMat.uniforms.beatPow.value = beatPow;
+
+      // camera drift
+      const orbit = time * params.camSpeed * 0.30;
+      const r = params.camRadius - sm.pulse * 12;
+      camera.position.x = Math.cos(orbit) * r;
+      camera.position.z = Math.sin(orbit) * r;
+      camera.position.y = 70 + bass * 7.0;
+      camera.lookAt(0, 10, 0);
+
+      const s = 1.0 + bass * 0.06 + treble * 0.08 + sm.pulse * 0.08;
+      textSprite.scale.set(150 * s, 38 * s, 1);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    function resize(){
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      camera.aspect = w/h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(dprCap());
+    }
+    addEventListener("resize", resize);
+  </script>
+</body>
+</html>
