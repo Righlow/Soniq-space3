@@ -4,43 +4,64 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Soniq Space – My Rooms</title>
-
-  <link rel="stylesheet" href="/bootstrap/css/bootstrap.min.css">
+  <style>
+    *{ box-sizing:border-box; margin:0; padding:0; }
+    body{ font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#050711; color:#f2f2f2; }
+    .page{ padding:28px clamp(12px,3vw,34px) 36px; }
+    .row{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+    .pill{ display:inline-flex; background:#2a52ff; color:#eff2ff; font-weight:1000; border:4px solid #000; border-radius:18px; padding:10px 20px; box-shadow:6px 6px 0 #000; }
+    h1{ font-size:clamp(2.2rem,6vw,5rem); line-height:.95; margin-top:16px; }
+    .lead{ margin-top:10px; color:#a4a4a8; font-size:clamp(1rem,2.3vw,1.9rem); font-weight:700; }
+    .create{ text-decoration:none; background:#ff5068; color:#ffe8ac; font-weight:1000; border:4px solid #000; border-radius:22px; padding:14px 24px; box-shadow:8px 8px 0 #000; }
+    .grid{ margin-top:26px; display:grid; grid-template-columns:repeat(3,minmax(240px,1fr)); gap:20px; }
+    .card{ border:5px solid #2f3242; border-radius:28px; overflow:hidden; background:#131620; }
+    .top{ min-height:168px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; }
+    .g1{ background:linear-gradient(120deg,#4d1f0f,#c75b36); }
+    .g2{ background:linear-gradient(120deg,#26360a,#9eb730); }
+    .g3{ background:linear-gradient(120deg,#1d2ca0,#2942df); }
+    .demo{ align-self:flex-start; background:#f8ea4c; color:#000; border:3px solid #000; border-radius:14px; font-weight:1000; padding:4px 12px; }
+    .nameTop{ color:#ffcc59; font-weight:900; letter-spacing:.08em; font-size:1.1rem; }
+    .body{ padding:16px 18px 20px; }
+    .roomName{ font-size:2rem; font-weight:900; }
+    .date{ color:#818189; margin-top:4px; font-size:1.7rem; font-weight:800; }
+    .open{ margin-top:18px; width:100%; display:block; text-align:center; text-decoration:none; border:4px solid #000; border-radius:18px; background:#cdf532; color:#000; font-weight:1000; padding:13px 16px; box-shadow:8px 8px 0 #000; }
+    .empty{ margin-top:20px; border:2px dashed #4f5362; padding:14px; border-radius:14px; color:#c5c5cb; }
+    @media (max-width: 980px){ .grid{ grid-template-columns:repeat(2,minmax(220px,1fr)); } }
+    @media (max-width: 520px){ .grid{ grid-template-columns:1fr; } .page{ padding:18px 12px 28px; } }
+  </style>
 </head>
 <body>
-  <%- include("partials/nav", { username }) %>
+  <%- include("partials/nav", { username, navActive: 'rooms' }) %>
 
-  <div class="container py-4">
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-      <h1 class="h3 m-0">My Rooms</h1>
-      <a class="btn btn-outline-dark" href="/create_room">Create Room</a>
+  <main class="page">
+    <div class="row">
+      <div>
+        <span class="pill">MY ROOMS</span>
+        <h1>Your 3D Spaces</h1>
+        <p class="lead"><%= rooms?.length || 0 %> rooms • Click to enter and play music</p>
+      </div>
+      <a class="create" href="/create_room">+ New Room</a>
     </div>
 
-    <p class="text-muted mt-2">Click a room to open it, or export it as JSON.</p>
-
     <% if (!rooms || rooms.length === 0) { %>
-      <div class="alert alert-warning">No rooms saved yet.</div>
+      <div class="empty">No rooms saved yet. Create your first room.</div>
     <% } else { %>
-      <div class="row g-3">
-        <% rooms.forEach(r => { %>
-          <div class="col-12 col-md-6 col-lg-4">
-            <div class="card shadow-sm h-100">
-              <div class="card-body">
-                <h5 class="card-title"><%= r.roomName || "Untitled Room" %></h5>
-                <p class="card-text small text-muted">ID: <%= r._id %></p>
-
-                <div class="d-flex gap-2">
-                  <a class="btn btn-primary" href="/created_room/<%= r._id %>">Open</a>
-                  <a class="btn btn-outline-secondary" href="/export_room/<%= r._id %>">Export JSON</a>
-                </div>
-              </div>
+      <section class="grid">
+        <% rooms.forEach((r, i) => { const grad = ['g1','g2','g3'][i % 3]; %>
+          <article class="card">
+            <div class="top <%= grad %>">
+              <span class="demo">DEMO</span>
+              <div class="nameTop"><%= (r.roomName || "untitled").toUpperCase() %></div>
             </div>
-          </div>
+            <div class="body">
+              <div class="roomName"><%= r.roomName || "Untitled Room" %></div>
+              <div class="date"><%= new Date(r.createdAt || Date.now()).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) %></div>
+              <a class="open" href="/created_room/<%= r._id %>">Open Room</a>
+            </div>
+          </article>
         <% }) %>
-      </div>
+      </section>
     <% } %>
-  </div>
-
-  <script src="/bootstrap/js/bootstrap.bundle.min.js"></script>
+  </main>
 </body>
 </html>
