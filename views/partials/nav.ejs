@@ -1,116 +1,60 @@
-<!-- views/partials/nav.ejs -->
 <style>
   :root{
-    --blue-bg:#264cff;
-    --card-yellow:#ffe94a;
-    --accent-red:#ff4f5e;
-    --neon-yellow:#d9ff3f;
+    --ss-bg:#0a0b16;
+    --ss-accent:#ffe94a;
+    --ss-red:#ff5268;
+    --ss-ink:#0b0b0f;
   }
-
   .ss-nav{
-    position:fixed;
-    top:0; left:0; right:0;
-    z-index:9999;
+    position:sticky;
+    top:0;
+    z-index:999;
     display:flex;
     align-items:center;
     justify-content:space-between;
-    gap:14px;
-    padding:14px 18px;
-    background: rgba(38,76,255,.70);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(255,255,255,.08);
-    box-shadow: 0 14px 40px rgba(0,0,0,.45);
+    gap:16px;
+    padding:14px 20px;
+    background:rgba(10,11,22,.96);
+    border-bottom:3px solid var(--ss-accent);
   }
-
   .ss-brand{
-    display:flex;
-    align-items:center;
-    gap:12px;
     font-weight:1000;
     letter-spacing:.14em;
-    color:var(--accent-red);
-    text-shadow: 0 10px 30px rgba(0,0,0,.55);
-    font-size:1.1rem;
-    user-select:none;
-  }
-
-  .ss-nav-right{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    flex-wrap:wrap;
-    justify-content:flex-end;
-  }
-
-  .ss-pill{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    padding:10px 14px;
-    border-radius:14px;
-    background: rgba(255,255,255,.10);
-    border:1px solid rgba(255,255,255,.12);
-    color:#fff;
-    font-weight:950;
+    color:var(--ss-red);
     text-decoration:none;
-    transition: transform .14s ease, background .14s ease, box-shadow .14s ease, border-color .14s ease;
-    box-shadow: 0 10px 26px rgba(0,0,0,.35);
-  }
-  .ss-pill:hover{
-    transform: translateY(-2px);
-    background: rgba(255,255,255,.14);
-    border-color: rgba(217,255,63,.22);
-    box-shadow: 0 16px 38px rgba(0,0,0,.55);
-  }
-
-  .ss-pill.primary{
-    background: rgba(255,233,74,.88);
-    color:#111;
-    border-color: rgba(255,233,74,.35);
-  }
-
-  .ss-pill.danger{
-    background: rgba(0,0,0,.55);
-    color: rgba(255,233,74,.95);
-    border-color: rgba(255,233,74,.25);
-  }
-
-  .ss-user{
-    padding:10px 14px;
-    border-radius:14px;
-    background: rgba(255,233,74,.85);
-    color:#111;
-    font-weight:950;
-    border:1px solid rgba(255,233,74,.35);
-    box-shadow: 0 10px 26px rgba(0,0,0,.35);
-    max-width:220px;
-    overflow:hidden;
-    text-overflow:ellipsis;
+    font-size:clamp(1rem,2.2vw,1.9rem);
     white-space:nowrap;
   }
-
-  @media (max-width:720px){
-    .ss-brand{ font-size:1rem; }
-    .ss-pill, .ss-user{ padding:9px 12px; }
+  .ss-links{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+  .ss-link,.ss-create{
+    border:3px solid transparent;
+    border-radius:18px;
+    padding:10px 16px;
+    text-decoration:none;
+    font-weight:900;
+    box-shadow:6px 6px 0 #000;
+    transition:transform .15s ease;
+  }
+  .ss-link{ color:#d3d3d3; background:transparent; }
+  .ss-link:hover{ color:#fff; border-color:rgba(255,233,74,.55); }
+  .ss-link.active{ color:var(--ss-accent); border-color:rgba(255,233,74,.7); background:rgba(255,233,74,.14); }
+  .ss-create{ background:var(--ss-red); color:#ffeeb3; border-color:#000; }
+  .ss-create:hover{ transform:translateY(-2px); }
+  @media (max-width: 780px){
+    .ss-nav{ padding:12px; gap:10px; align-items:flex-start; flex-direction:column; }
+    .ss-links{ width:100%; overflow-x:auto; flex-wrap:nowrap; padding-bottom:4px; }
+    .ss-link,.ss-create{ white-space:nowrap; padding:9px 12px; box-shadow:4px 4px 0 #000; }
   }
 </style>
 
 <nav class="ss-nav">
-  <div class="ss-brand">SONIQ&nbsp;SPACE</div>
+  <a class="ss-brand" href="/app">SONIQ SPACE</a>
 
-  <div class="ss-nav-right">
-    <% if (typeof username !== "undefined" && username) { %>
-      <div class="ss-user"><%= username %></div>
-    <% } %>
-
-    <a class="ss-pill primary" href="/app">Dashboard</a>
-    <a class="ss-pill" href="/upload">Upload</a>
-    <a class="ss-pill" href="/create_room">Create Room</a>
-    <a class="ss-pill" href="/my_rooms">Saved Rooms</a>
-    <a class="ss-pill" href="/export_room">Export</a>
-    <a class="ss-pill" href="/profile">Profile</a>
-    <a class="ss-pill danger" href="/logout">Logout</a>
+  <div class="ss-links">
+    <a class="ss-link <%= navActive === 'home' ? 'active' : '' %>" href="/app">Home</a>
+    <a class="ss-link <%= navActive === 'rooms' ? 'active' : '' %>" href="/my_rooms">Rooms</a>
+    <a class="ss-link <%= navActive === 'how' ? 'active' : '' %>" href="/create_room">How it Works</a>
+    <a class="ss-link <%= navActive === 'create' ? 'active' : '' %>" href="/create_room#builder">Create</a>
+    <a class="ss-create" href="/create_room">+ Create</a>
   </div>
 </nav>

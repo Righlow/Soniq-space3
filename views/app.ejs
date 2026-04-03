@@ -3,203 +3,65 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Soniq Space – Dashboard</title>
-
+<title>Soniq Space – Home</title>
 <style>
-  :root{
-    --blue:#264cff;
-    --yellow:#ffe94a;
-    --red:#ff4f5e;
-    --neon:#d9ff3f;
-    --ink:#0b0b0f;
-  }
-
+  :root{ --bg1:#2e0f66; --bg2:#1f0c4a; --red:#ff4f67; --yellow:#f9e84d; --white:#f4f4f4; }
   *{ box-sizing:border-box; margin:0; padding:0; }
-
-  body{
-    height:100vh;
-    overflow:hidden;
-    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-    background:var(--ink);
-  }
-
-  .topNav{
-    position:fixed;
-    top:0; left:0; right:0;
-    z-index:10;
-  }
-
-  .safeTop{
-    height:88px;
-  }
-
-  #bg{
-    position:fixed;
-    inset:0;
-    z-index:0;
-    pointer-events:none;
-  }
-
-  .vignette{
-    position:fixed;
-    inset:0;
-    z-index:2;
-    pointer-events:none;
+  body{ font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--white); background:#090816; }
+  .hero{
+    min-height:calc(100vh - 86px);
+    padding:48px 24px 32px;
     background:
-      radial-gradient(70% 60% at 50% 40%, rgba(0,0,0,0), rgba(0,0,0,.35)),
-      linear-gradient(to top, rgba(0,0,0,.45), rgba(0,0,0,.05));
+      radial-gradient(120% 65% at 50% 100%, rgba(249,232,77,.35), rgba(249,232,77,0) 45%),
+      linear-gradient(180deg,var(--bg1),var(--bg2));
+    position:relative;
+    overflow:hidden;
   }
-
-  @media(max-width:760px){
-    .safeTop{ height:72px; }
+  .hero::after{
+    content:"";
+    position:absolute;
+    inset:auto -12% -22% -12%;
+    height:55%;
+    border-radius:50%;
+    background:radial-gradient(circle at 50% 50%, rgba(38,76,255,.55), rgba(255,79,94,.35) 42%, rgba(0,0,0,0) 70%);
+    filter:blur(18px);
+    opacity:.75;
+  }
+  .heroInner{ max-width:880px; margin:0 auto; text-align:center; position:relative; z-index:2; }
+  .badge{ display:inline-block; background:var(--yellow); color:#000; font-weight:900; letter-spacing:.14em; padding:12px 24px; border:4px solid #000; border-radius:18px; box-shadow:8px 8px 0 #000; }
+  .title{ margin-top:28px; font-size:clamp(2.8rem,11vw,7rem); line-height:.9; font-weight:1000; text-shadow:0 10px 0 rgba(0,0,0,.4); }
+  .title span{ color:var(--red); display:block; }
+  .sub{ margin-top:24px; font-size:clamp(1.1rem,2.7vw,2.1rem); font-weight:800; opacity:.9; }
+  .cta{ margin-top:34px; display:flex; justify-content:center; gap:18px; flex-wrap:wrap; }
+  .btn{ min-width:240px; padding:18px 22px; border-radius:22px; text-decoration:none; font-size:2rem; font-weight:1000; border:4px solid #000; box-shadow:10px 10px 0 #000; }
+  .btn.red{ background:var(--red); color:#ffe8b0; }
+  .btn.yellow{ background:var(--yellow); color:#000; }
+  .features{ margin-top:36px; display:flex; justify-content:center; gap:18px; flex-wrap:wrap; font-size:clamp(1rem,2.4vw,1.7rem); font-weight:800; color:#c3c3c3; }
+  @media (max-width:420px){
+    .hero{ padding:24px 14px 20px; min-height:calc(100vh - 130px); }
+    .btn{ min-width:100%; font-size:1.5rem; padding:14px 16px; }
+    .features{ justify-content:flex-start; gap:10px; }
   }
 </style>
 </head>
-
 <body>
+  <%- include("partials/nav", { username, navActive: 'home' }) %>
 
-<div class="topNav">
-  <%- include("partials/nav", { username }) %>
-</div>
-<div class="safeTop"></div>
-
-<div id="bg"></div>
-<div class="vignette"></div>
-
-<!-- Username for JS -->
-<script id="ss-user" type="application/json">
-  <%- JSON.stringify(username || "") %>
-</script>
-
-<!-- Three.js (NON-module) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-
-<script>
-const USERNAME = JSON.parse(
-  document.getElementById("ss-user").textContent || '""'
-);
-
-/* ================= SCENE ================= */
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0b0f);
-
-const camera = new THREE.PerspectiveCamera(
-  55, window.innerWidth / window.innerHeight, 0.1, 5000
-);
-camera.position.set(0, 1.6, 7);
-
-const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.25;
-
-document.getElementById("bg").appendChild(renderer.domElement);
-scene.add(camera);
-
-/* ================= LIGHTING ================= */
-scene.add(new THREE.HemisphereLight(0xffffff, 0x0b0b0f, 0.9));
-scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-
-const key = new THREE.DirectionalLight(0xffffff, 1.8);
-key.position.set(6,10,8);
-scene.add(key);
-
-const rim = new THREE.DirectionalLight(0xd9ff3f, 1);
-rim.position.set(0,5,-10);
-scene.add(rim);
-
-/* ================= FALLBACK ================= */
-const fallback = new THREE.Mesh(
-  new THREE.BoxGeometry(1.2,0.6,0.6),
-  new THREE.MeshStandardMaterial({
-    color:0xff4f5e,
-    roughness:0.4,
-    metalness:0.25
-  })
-);
-fallback.position.y = 1;
-scene.add(fallback);
-
-/* ================= MODEL ================= */
-const loader = new THREE.GLTFLoader();
-loader.load("/models/speaker.glb", gltf=>{
-  scene.remove(fallback);
-
-  const model = gltf.scene;
-  scene.add(model);
-
-  const box = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-
-  model.position.sub(center);
-  model.scale.setScalar(6 / Math.max(size.x,size.y,size.z));
-  model.position.y -= 0.45;
-});
-
-/* ================= TITLE HUD ================= */
-const canvas = document.createElement("canvas");
-canvas.width = 1400;
-canvas.height = 360;
-const ctx = canvas.getContext("2d");
-
-const tex = new THREE.CanvasTexture(canvas);
-const mat = new THREE.MeshBasicMaterial({
-  map:tex,
-  transparent:true,
-  depthTest:false
-});
-
-const plane = new THREE.Mesh(
-  new THREE.PlaneGeometry(4.6,1.15),
-  mat
-);
-camera.add(plane);
-plane.position.set(0,2.05,-4.8);
-
-let prog = 0;
-function drawTitle(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-
-  ctx.textAlign="center";
-  ctx.font="1000 132px system-ui";
-  ctx.fillStyle="#ff4f5e";
-  ctx.fillText("SONIQ SPACE", canvas.width/2,150);
-
-  const y = 250, w = 920, x = 240;
-  ctx.globalAlpha = 0.25;
-  ctx.fillStyle="#d9ff3f";
-  ctx.fillRect(x,y,w,12);
-
-  ctx.globalAlpha = 0.7;
-  const seg = Math.max(60,w*0.22);
-  ctx.fillRect(x+(w+seg)*prog-seg,y,seg,12);
-
-  prog += 0.008;
-  if(prog>1) prog=0;
-
-  tex.needsUpdate = true;
-}
-
-/* ================= ANIMATE ================= */
-function animate(){
-  requestAnimationFrame(animate);
-  drawTitle();
-  renderer.render(scene,camera);
-}
-animate();
-
-addEventListener("resize",()=>{
-  camera.aspect = innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-</script>
-
+  <main class="hero">
+    <div class="heroInner">
+      <div class="badge">AUDIO-REACTIVE 3D VISUALIZER</div>
+      <h1 class="title">SONIQ <span>SPACE</span></h1>
+      <p class="sub">Design 3D rooms that pulse to your music.<br/>Connect MIDI. Export as animated GIF.</p>
+      <div class="cta">
+        <a class="btn red" href="/create_room">+ Create Room</a>
+        <a class="btn yellow" href="/my_rooms">Explore Rooms ↓</a>
+      </div>
+      <div class="features">
+        <span>🎵 Audio-reactive</span>
+        <span>🎹 MIDI support</span>
+        <span>🎬 GIF export</span>
+      </div>
+    </div>
+  </main>
 </body>
 </html>
